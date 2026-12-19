@@ -4,20 +4,23 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Moongazing.OrionAudit;
 
-namespace Moongazing.OrionAudit.IntegrationTests;
+namespace Moongazing.OrionAudit.IntegrationTests
+{
 
 /// <summary>
 /// Regression cover for encrypted columns leaking into the audit trail. OrionVault encrypts in a
 /// value converter, so the change tracker still holds plaintext when the interceptor reads it; an
 /// audited entity with an encrypted column used to have that plaintext written to
-/// <c>OrionAudit_Log</c> (and to the capture queue in async mode). The tests mark the property the
-/// way OrionVault does, with the <c>OrionVault:Encrypted</c> annotation, and take no dependency on
-/// the package.
+/// <c>OrionAudit_Log</c> (and to the capture queue in async mode). The tests mark properties both
+/// ways OrionVault does - the <c>OrionVault:Encrypted</c> annotation that <c>IsEncrypted()</c> sets,
+/// and an <c>[Encrypted]</c> attribute, which leaves no annotation on the model - and take no
+/// dependency on the package.
 /// </summary>
 public class EncryptedColumnCaptureTests
 {
     private const string FirstSecret = "PLAINTEXT-NATIONAL-ID-1";
     private const string SecondSecret = "PLAINTEXT-NATIONAL-ID-2";
+    private const string AttributeSecret = "PLAINTEXT-PHONE-VIA-ATTRIBUTE";
 
     [Auditable]
     public sealed class Customer
@@ -25,6 +28,10 @@ public class EncryptedColumnCaptureTests
         public Guid Id { get; set; } = Guid.NewGuid();
         public string Name { get; set; } = "";
         public string NationalId { get; set; } = "";
+
+        // Marked the attribute way only: nothing in OnModelCreating touches it.
+        [Moongazing.OrionVault.EntityFrameworkCore.Encrypted]
+        public string Phone { get; set; } = "";
 
         [HashedAudit]
         public string TaxNumber { get; set; } = "";
@@ -117,7 +124,7 @@ public class EncryptedColumnCaptureTests
     {
         await using var scope = provider.CreateAsyncScope();
         var ctx = scope.ServiceProvider.GetRequiredService<VaultDb>();
-        var customer = new Customer { Name = "Ada", NationalId = FirstSecret, TaxNumber = "TAX-1" };
+        var customer = new Customer { Name = "Ada", NationalId = FirstSecret, Phone = AttributeSecret, TaxNumber = "TAX-1" };
         ctx.Customers.Add(customer);
         await ctx.SaveChangesAsync();
 
@@ -142,6 +149,7 @@ public class EncryptedColumnCaptureTests
         var dump = await DumpTextAsync(connection);
         Assert.DoesNotContain(FirstSecret, dump, StringComparison.Ordinal);
         Assert.DoesNotContain(SecondSecret, dump, StringComparison.Ordinal);
+        Assert.DoesNotContain(AttributeSecret, dump, StringComparison.Ordinal);
         // The rows were written and the column is accounted for, not silently dropped.
         Assert.Contains("NationalId", dump, StringComparison.Ordinal);
         // The marker is "<redacted>"; System.Text.Json escapes the angle brackets on the way out.
@@ -170,4 +178,15 @@ public class EncryptedColumnCaptureTests
         var expectedHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes("TAX-1")));
         Assert.Contains(expectedHash, diff, StringComparison.Ordinal);
     }
+}
+}
+
+namespace Moongazing.OrionVault.EntityFrameworkCore
+{
+    /// <summary>
+    /// Stand-in for OrionVault's attribute, declared under its real full name because that name is
+    /// what the capture path matches on.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = true)]
+    public sealed class EncryptedAttribute : Attribute;
 }

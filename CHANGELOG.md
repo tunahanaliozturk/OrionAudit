@@ -16,10 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   capture interceptor reads it. An `[Auditable]` entity with an `[Encrypted]` / `IsEncrypted()`
   property had that property's value stored in the clear in `OrionAudit_Log` (`Diff` and
   `Snapshot`) and, in async mode, in `OrionAudit_Capture_Queue`, while the entity's own column was
-  encrypted. A property carrying the `OrionVault:Encrypted` model annotation is now captured as
-  `"<redacted>"` unless it has an explicit rule (`[NotAuditable]`, `[HashedAudit]`,
-  `[RedactedAudit]` or the fluent equivalents), which still wins. OrionAudit takes no dependency on
-  OrionVault; the annotation is matched by name.
+  encrypted. Such a property is now captured as `"<redacted>"` unless it has an explicit rule
+  (`[NotAuditable]`, `[HashedAudit]`, `[RedactedAudit]` or the fluent equivalents), which still
+  wins. OrionAudit takes no dependency on OrionVault: it recognises the `OrionVault:Encrypted`
+  model annotation that `IsEncrypted()` sets and the `[Encrypted]` attribute, both by name.
 
   **If you used the two packages together, existing audit rows still contain the plaintext.** This
   release stops new rows from leaking; it does not rewrite old ones. Find the affected rows by
