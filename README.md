@@ -575,6 +575,13 @@ services.AddOrionAudit<AppDbContext>(o => o
 plaintext. `Redact` replaces the value with the literal `"<redacted>"` — change detection breaks
 on purpose for fields where even the existence of a change is sensitive.
 
+**Encrypted columns.** A property encrypted with [OrionVault](https://github.com/tunahanaliozturk/OrionVault)
+(`[Encrypted]` or `IsEncrypted()`) is captured as `"<redacted>"` by default. OrionVault encrypts
+in a value converter, so the value OrionAudit sees is the plaintext, and writing it to the audit
+table would undo the encryption. An explicit rule on the property still wins. Think before
+choosing `Hash` there: the hash is unsalted SHA-256, which is guessable for low-entropy values
+such as national ids or phone numbers.
+
 ### Multi-tenant capture and read-side filter
 
 Implement `IAuditTenantResolver` once; every audit row gets the tenant id stamped, and every

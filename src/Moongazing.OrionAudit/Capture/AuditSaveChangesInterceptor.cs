@@ -554,10 +554,10 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
         var beforeValues = entry.State == EntityState.Added
             ? new Dictionary<string, object?>()
-            : SnapshotValues(entry, useOriginal: true);
+            : SnapshotValues(entry, typeConfig, useOriginal: true);
         var afterValues = entry.State == EntityState.Deleted
             ? new Dictionary<string, object?>()
-            : SnapshotValues(entry, useOriginal: false);
+            : SnapshotValues(entry, typeConfig, useOriginal: false);
 
         // TPH / polymorphic capture: when the type config declares a base type, stamp its
         // FullName on EntityBaseType so a future inheritance-aware AuditFor<TBase>() (v0.7.2)
@@ -654,10 +654,10 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
         var beforeValues = entry.State == EntityState.Added
             ? new Dictionary<string, object?>()
-            : SnapshotValues(entry, useOriginal: true);
+            : SnapshotValues(entry, typeConfig, useOriginal: true);
         var afterValues = entry.State == EntityState.Deleted
             ? new Dictionary<string, object?>()
-            : SnapshotValues(entry, useOriginal: false);
+            : SnapshotValues(entry, typeConfig, useOriginal: false);
 
         JsonObject beforeNode = jsonContext is not null
             ? SnapshotBuilder.Build(entityType, beforeValues, configuration, jsonContext)
@@ -725,7 +725,11 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         return hasAny ? obj.ToJsonString() : null;
     }
 
-    private static Dictionary<string, object?> SnapshotValues(EntityEntry entry, bool useOriginal)
+    // The annotation OrionVault's [Encrypted] / IsEncrypted() puts on a property. Matched by name
+    // so OrionAudit takes no dependency on OrionVault.
+    private const string OrionVaultEncryptedAnnotation = "OrionVault:Encrypted";
+
+    private static Dictionary<string, object?> SnapshotValues(EntityEntry entry, AuditableTypeConfig? typeConfig, bool useOriginal)
     {
         var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var property in entry.Properties)
@@ -734,7 +738,20 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             {
                 continue;
             }
-            dict[property.Metadata.Name] = useOriginal ? property.OriginalValue : property.CurrentValue;
+
+            // OrionVault encrypts in a value converter, so the change tracker still holds the
+            // plaintext here. Capturing it would put the protected value in the audit tables in the
+            // clear. Redact it unless the property has an explicit rule (Exclude / Hash / Redact),
+            // which stays the caller's decision.
+            var name = property.Metadata.Name;
+            if (property.Metadata.FindAnnotation(OrionVaultEncryptedAnnotation)?.Value is true
+                && (typeConfig?.FieldRule(name) ?? AuditFieldRule.Capture) == AuditFieldRule.Capture)
+            {
+                dict[name] = SnapshotBuilder.RedactedMarker;
+                continue;
+            }
+
+            dict[name] = useOriginal ? property.OriginalValue : property.CurrentValue;
         }
         return dict;
     }
