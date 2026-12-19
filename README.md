@@ -23,7 +23,12 @@
 
 ---
 
-> **Current release: v2.0.0 — an API cleanup, enforced by an analyzer from here on.**
+> **Current release: v2.0.1 — a security patch on top of v2.0.0.** Columns encrypted with OrionVault
+> were written to the audit trail in plaintext; they are now captured as `"<redacted>"`. If you use
+> the two packages together, upgrade and read the [2.0.1 changelog entry](CHANGELOG.md): rows
+> written before the upgrade still hold the plaintext.
+>
+> **v2.0.0 — an API cleanup, enforced by an analyzer from here on.**
 > Writing the public API down for v1.0.0 is what made its problems visible, hours after it shipped:
 > the library's own instrumentation helpers and chain stamper were public, dispatcher bookkeeping
 > was hand-mutable, an ASP.NET Core options type sat in the framework-agnostic package, and two
