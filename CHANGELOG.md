@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-19
+
+A security patch. No API changes.
+
 ### Security
 
 - **Columns encrypted with OrionVault were written to the audit trail in plaintext.** OrionVault
