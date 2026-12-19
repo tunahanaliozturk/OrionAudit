@@ -725,9 +725,28 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         return hasAny ? obj.ToJsonString() : null;
     }
 
-    // The annotation OrionVault's [Encrypted] / IsEncrypted() puts on a property. Matched by name
-    // so OrionAudit takes no dependency on OrionVault.
+    // The two ways OrionVault marks a property, both matched by name so OrionAudit takes no
+    // dependency on OrionVault: IsEncrypted() sets the annotation; [Encrypted] is read straight off
+    // the CLR property and leaves nothing on the model, so it has to be looked for separately.
     private const string OrionVaultEncryptedAnnotation = "OrionVault:Encrypted";
+    private const string OrionVaultEncryptedAttribute = "Moongazing.OrionVault.EntityFrameworkCore.EncryptedAttribute";
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<System.Reflection.PropertyInfo, bool> EncryptedAttributeCache = new();
+
+    private static bool IsOrionVaultEncrypted(Microsoft.EntityFrameworkCore.Metadata.IProperty property)
+        => property.FindAnnotation(OrionVaultEncryptedAnnotation)?.Value is true
+            || (property.PropertyInfo is { } clr
+                && EncryptedAttributeCache.GetOrAdd(clr, static p =>
+                {
+                    foreach (var attribute in p.GetCustomAttributes(inherit: true))
+                    {
+                        if (attribute.GetType().FullName == OrionVaultEncryptedAttribute)
+                        {
+                            return true;
+                        }
+                    }
+                    return false;
+                }));
 
     private static Dictionary<string, object?> SnapshotValues(EntityEntry entry, AuditableTypeConfig? typeConfig, bool useOriginal)
     {
@@ -744,7 +763,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             // clear. Redact it unless the property has an explicit rule (Exclude / Hash / Redact),
             // which stays the caller's decision.
             var name = property.Metadata.Name;
-            if (property.Metadata.FindAnnotation(OrionVaultEncryptedAnnotation)?.Value is true
+            if (IsOrionVaultEncrypted(property.Metadata)
                 && (typeConfig?.FieldRule(name) ?? AuditFieldRule.Capture) == AuditFieldRule.Capture)
             {
                 dict[name] = SnapshotBuilder.RedactedMarker;
